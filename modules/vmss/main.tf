@@ -544,7 +544,7 @@ resource "azurerm_monitor_autoscale_setting" "vmss_settings" {
         time_window        = "PT5M"
         time_aggregation   = "Average"
         operator           = "GreaterThan"
-        threshold          = 80
+        threshold          = var.cpu_scale_out_threshold
       }
 
       scale_action {
@@ -564,7 +564,7 @@ resource "azurerm_monitor_autoscale_setting" "vmss_settings" {
         time_window        = "PT5M"
         time_aggregation   = "Average"
         operator           = "LessThan"
-        threshold          = 60
+        threshold          = var.cpu_scale_in_threshold
       }
 
       scale_action {

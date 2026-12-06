@@ -570,6 +570,8 @@ platform_fault_domain_count = 1
 | **number_of_vm_instances** | The default number of VMSS instances to deploy. The value must not be less than the minimum or greater than the maximum; if it is greater than the maximum, the maximum is used instead. | string | A whole number passed as a string (e.g. "2"). | "2" | No |
 | **minimum_number_of_vm_instances** | The minimum number of VMSS instances for this resource. | string | A whole number passed as a string, in the range 0 - 99. | N/A | Yes |
 | **maximum_number_of_vm_instances** | The maximum number of VMSS instances for this resource. | string | A whole number passed as a string, in the range 0 - 99. | N/A | Yes |
+| **cpu_scale_in_threshold** | Average CPU percentage below which the scale set scales in. | number | 0–100, below `cpu_scale_out_threshold`. | 60 | No |
+| **cpu_scale_out_threshold** | Average CPU percentage above which the scale set scales out. | number | 0–100, above `cpu_scale_in_threshold`. | 80 | No |
 | **notification_email** | An email address to notify when an automatic scaling operation occurs (e.g. when CPU usage triggers scale-out or scale-in). | string | A valid email address or empty string to disable notifications. | "" | No |
 | **enable_ipv6** | Enable dual-stack IPv6 support for the VMSS deployment. | boolean | true;<br />false; | false | No |
 | **vnet_ipv6_address_space** | The IPv6 address space that is used by the Virtual Network. | string | Valid IPv6 CIDR block (e.g., "ace:cab:deca::/48"). | "ace:cab:deca::/48" | No |
