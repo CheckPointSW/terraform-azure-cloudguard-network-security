@@ -628,6 +628,29 @@ variable "maximum_number_of_vm_instances" {
   }
 }
 
+variable "cpu_scale_in_threshold" {
+  description = "Average CPU percentage below which the scale set scales in."
+  type        = number
+  default     = 60
+  nullable    = false
+}
+
+variable "cpu_scale_out_threshold" {
+  description = "Average CPU percentage above which the scale set scales out."
+  type        = number
+  default     = 80
+  nullable    = false
+
+  validation {
+    condition = (
+      var.cpu_scale_in_threshold >= 0 &&
+      var.cpu_scale_in_threshold < var.cpu_scale_out_threshold &&
+      var.cpu_scale_out_threshold <= 100
+    )
+    error_message = "CPU autoscale thresholds must satisfy 0 <= cpu_scale_in_threshold < cpu_scale_out_threshold <= 100."
+  }
+}
+
 variable "notification_email" {
   description = "(Optional) A single email address to notify when an automatic scaling operation occurs. Leave empty to disable notifications."
   type        = string
