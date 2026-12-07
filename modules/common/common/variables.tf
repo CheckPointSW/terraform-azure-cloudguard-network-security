@@ -199,7 +199,11 @@ variable "vm_size" {
       "Standard_E2bs_v5", "Standard_E4bs_v5", "Standard_E8bs_v5", "Standard_E16bs_v5",
       "Standard_E32bs_v5", "Standard_E48bs_v5", "Standard_E64bs_v5", "Standard_E96bs_v5",
       "Standard_E2bds_v5", "Standard_E4bds_v5", "Standard_E8bds_v5", "Standard_E16bds_v5", "Standard_E32bds_v5",
-      "Standard_E48bds_v5", "Standard_E64bds_v5", "Standard_E96bds_v5"
+      "Standard_E48bds_v5", "Standard_E64bds_v5", "Standard_E96bds_v5",
+      "Standard_D2s_v6", "Standard_D4s_v6", "Standard_D8s_v6", "Standard_D16s_v6", "Standard_D32s_v6",
+      "Standard_D2ds_v6", "Standard_D4ds_v6", "Standard_D8ds_v6", "Standard_D16ds_v6", "Standard_D32ds_v6",
+      "Standard_D2s_v7", "Standard_D4s_v7", "Standard_D8s_v7", "Standard_D16s_v7", "Standard_D32s_v7",
+      "Standard_D2ds_v7", "Standard_D4ds_v7", "Standard_D8ds_v7", "Standard_D16ds_v7", "Standard_D32ds_v7"
     ], var.vm_size)
     error_message = <<-EOF
       Variable [vm_size] must be one of the allowed VM sizes: 'Standard_F2s', 'Standard_F4s', 'Standard_F8s',
@@ -214,7 +218,12 @@ variable "vm_size" {
       'Standard_E8bs_v5', 'Standard_E16bs_v5', 'Standard_E32bs_v5', 'Standard_E48bs_v5', 'Standard_E64bs_v5',
       'Standard_E96bs_v5', 'Standard_E2bds_v5', 'Standard_E4bds_v5', 'Standard_E8bds_v5',
       'Standard_E16bds_v5', 'Standard_E32bds_v5', 'Standard_E48bds_v5', 'Standard_E64bds_v5',
-      'Standard_E96bds_v5'.
+      'Standard_E96bds_v5', 'Standard_D2s_v6', 'Standard_D4s_v6', 'Standard_D8s_v6', 'Standard_D16s_v6',
+      'Standard_D32s_v6', 'Standard_D2ds_v6', 'Standard_D4ds_v6', 'Standard_D8ds_v6', 'Standard_D16ds_v6',
+      'Standard_D32ds_v6', 'Standard_D2s_v7', 'Standard_D4s_v7', 'Standard_D8s_v7', 'Standard_D16s_v7',
+      'Standard_D32s_v7', 'Standard_D2ds_v7', 'Standard_D4ds_v7', 'Standard_D8ds_v7', 'Standard_D16ds_v7',
+      'Standard_D32ds_v7'.
+      Note: v6/v7 sizes require hyper_v_generation = 'V2' and a marketplace image (they are NVMe-only and cannot be used with a custom VHD).
     EOF
   }
 }
