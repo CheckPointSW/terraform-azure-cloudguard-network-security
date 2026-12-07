@@ -65,6 +65,10 @@ variable "source_image_vhd_uri" {
   description = "The URI of the blob containing the development image. Please use noCustomUri if you want to use marketplace images."
   type        = string
   default     = "noCustomUri"
+  validation {
+    condition     = var.source_image_vhd_uri == "noCustomUri" || !can(regex("_v[67]$", var.vm_size))
+    error_message = "VM sizes of the v6/v7 series are NVMe-only and cannot be deployed from a custom VHD (source_image_vhd_uri). Use a marketplace image (source_image_vhd_uri = \"noCustomUri\")."
+  }
 }
 
 variable "hyper_v_generation" {
@@ -78,6 +82,10 @@ variable "hyper_v_generation" {
   validation {
     condition     = var.hyper_v_generation != "V2" || var.source_image_vhd_uri != "noCustomUri" || !contains(["R8110", "R8120", "R82"], var.os_version)
     error_message = "hyper_v_generation can be set to 'V2' only for a custom image, or for a marketplace image on Gaia version R82.10 or later."
+  }
+  validation {
+    condition     = var.hyper_v_generation == "V2" || !can(regex("_v[67]$", var.vm_size))
+    error_message = "VM sizes of the v6/v7 series require hyper_v_generation = 'V2' (a marketplace image on Gaia version R82.10 or later)."
   }
 }
 
