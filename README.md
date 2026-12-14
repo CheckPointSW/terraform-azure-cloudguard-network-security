@@ -34,6 +34,10 @@ Internal Submodules:
 * [`vwan`](https://registry.terraform.io/modules/CheckPointSW/cloudguard-network-security/azure/latest/submodules/vwan) - Manages Virtual WAN configurations.
 
 
+## Supported Gaia OS Versions
+
+Supported versions are R81.20 (`R8120`), R82 (`R82`), R82.10 (`R8210`), and R82.20 (`R8220`). For VM-based solutions, select the corresponding `vm_os_offer` (for example, `check-point-cg-r8120`).
+
 ## Security Rules Default Configuration
 Some modules in this repository include default security rules configured for "allow all inbound traffic." These rules are provided for ease of deployment but are not intended for production use without further customization. Add security rule to override the default "allow all traffic" configuration.
 

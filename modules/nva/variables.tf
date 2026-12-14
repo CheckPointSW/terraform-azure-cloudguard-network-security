@@ -124,13 +124,12 @@ variable "os_version" {
 
   validation {
     condition = contains([
-      "R8110",
       "R8120",
       "R82",
       "R8210",
       "R8220"
     ], var.os_version)
-    error_message = "Variable [os_version] must be one of the following: 'R8110', 'R8120', 'R82', 'R8210', 'R8220'."
+    error_message = "Variable [os_version] must be one of the following: 'R8120', 'R82', 'R8210', 'R8220'."
   }
 }
 
