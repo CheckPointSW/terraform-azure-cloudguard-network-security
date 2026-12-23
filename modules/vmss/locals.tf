@@ -26,6 +26,19 @@ locals {
   management_ip_address_type = split("-", var.management_interface)[1]
 
   is_flexible = var.orchestration_mode == "Flexible"
+  edge_zone   = var.extended_zone == "None" ? null : var.extended_zone
+
+  storage_account_deployment_mode = var.extended_zone == "None" ? var.storage_account_deployment_mode : "None"
+
+  create_public_ip_prefix     = local.create_frontend_lb && var.use_public_ip_prefix && var.create_public_ip_prefix
+  create_regional_prefix      = local.create_public_ip_prefix && local.edge_zone == null
+  create_extended_zone_prefix = local.create_public_ip_prefix && local.edge_zone != null
+
+  public_ip_prefix_id = !local.create_frontend_lb || !var.use_public_ip_prefix ? null : (
+    !var.create_public_ip_prefix ? var.existing_public_ip_prefix_id : (
+      local.edge_zone == null ? azurerm_public_ip_prefix.public_ip_prefix[0].id : azapi_resource.public_ip_prefix_edge[0].id
+    )
+  )
 
   instance_public_ip_prefix_id = var.instance_public_ip_prefix_mode == "New" ? azurerm_public_ip_prefix.instance_level[0].id : (
     var.instance_public_ip_prefix_mode == "Existing" ? var.existing_instance_public_ip_prefix_id : null

@@ -1,5 +1,19 @@
 //********************** Basic Configuration **************************//
+data "azurerm_extended_locations" "selected_region" {
+  count    = var.extended_zone == "None" ? 0 : 1
+  location = var.location
+
+  lifecycle {
+    postcondition {
+      condition     = contains([for site in self.extended_locations : lower(site)], lower(var.extended_zone))
+      error_message = "Extended Zone '${var.extended_zone}' is not available in '${var.location}' for this subscription."
+    }
+  }
+}
+
 module "common" {
+  depends_on = [data.azurerm_extended_locations.selected_region]
+
   source                         = "../common/common"
   resource_group_name            = var.resource_group_name
   create_resource_group          = var.create_resource_group
@@ -50,6 +64,7 @@ module "vnet" {
   resource_group_name          = module.common.resource_group_name
   existing_vnet_resource_group = var.existing_vnet_resource_group
   location                     = module.common.resource_group_location
+  edge_zone                    = local.edge_zone
   address_space                = var.address_space
   subnet_prefixes              = var.subnet_prefixes
   subnet_names                 = [var.frontend_subnet_name, var.backend_subnet_name]
@@ -70,7 +85,7 @@ resource "random_id" "random_id" {
 }
 
 resource "azurerm_public_ip_prefix" "public_ip_prefix" {
-  count               = local.create_frontend_lb && var.use_public_ip_prefix && var.create_public_ip_prefix ? 1 : 0
+  count               = local.create_regional_prefix ? 1 : 0
   name                = "${module.common.resource_group_name}-ipprefix"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -91,15 +106,44 @@ resource "azurerm_public_ip_prefix" "instance_level" {
   tags                = merge(lookup(var.tags, "public-ip-prefix", {}), lookup(var.tags, "all", {}))
 }
 
+# AzureRM 4.73 does not expose prefix placement. AzAPI owns edge prefix creation.
+resource "azapi_resource" "public_ip_prefix_edge" {
+  count     = local.create_extended_zone_prefix ? 1 : 0
+  type      = "Microsoft.Network/publicIPPrefixes@2024-05-01"
+  name      = "${module.common.resource_group_name}-ipprefix"
+  parent_id = module.common.resource_group_id
+  location  = module.common.resource_group_location
+  tags      = merge(lookup(var.tags, "public-ip-prefix", {}), lookup(var.tags, "all", {}))
+
+  body = {
+    extendedLocation = {
+      name = local.edge_zone
+      type = "EdgeZone"
+    }
+    sku = {
+      name = "Standard"
+      tier = "Regional"
+    }
+    properties = {
+      publicIPAddressVersion = "IPv4"
+      prefixLength           = 30
+    }
+  }
+
+  # Placement changes require replacement, not an in-place relocation request.
+  replace_triggers_external_values = [local.edge_zone]
+}
+
 resource "azurerm_public_ip" "public_ip_lb" {
   count               = local.create_frontend_lb ? 1 : 0
   name                = "${var.vmss_name}-app-1"
   location            = module.common.resource_group_location
+  edge_zone           = local.edge_zone
   resource_group_name = module.common.resource_group_name
   allocation_method   = module.vnet.allocation_method
   sku                 = var.sku
   domain_name_label   = "${lower(var.vmss_name)}-${random_id.random_id.hex}"
-  public_ip_prefix_id = var.use_public_ip_prefix ? (var.create_public_ip_prefix ? azurerm_public_ip_prefix.public_ip_prefix[0].id : var.existing_public_ip_prefix_id) : null
+  public_ip_prefix_id = local.public_ip_prefix_id
   tags                = merge(lookup(var.tags, "public-ip", {}), lookup(var.tags, "all", {}))
 }
 
@@ -107,6 +151,7 @@ resource "azurerm_public_ip" "public_ip_lb_v6" {
   count               = var.enable_ipv6 && local.create_frontend_lb ? 1 : 0
   name                = "${var.vmss_name}-app-1-v6"
   location            = module.common.resource_group_location
+  edge_zone           = local.edge_zone
   resource_group_name = module.common.resource_group_name
   allocation_method   = "Static"
   sku                 = "Standard"
@@ -123,6 +168,7 @@ resource "azurerm_lb" "frontend_lb" {
   count               = local.create_frontend_lb ? 1 : 0
   name                = "frontend-lb"
   location            = module.common.resource_group_location
+  edge_zone           = local.edge_zone
   resource_group_name = module.common.resource_group_name
   sku                 = var.sku
 
@@ -158,6 +204,7 @@ resource "azurerm_lb" "backend_lb" {
   count               = local.create_backend_lb ? 1 : 0
   name                = "backend-lb"
   location            = module.common.resource_group_location
+  edge_zone           = local.edge_zone
   resource_group_name = module.common.resource_group_name
   sku                 = var.sku
   frontend_ip_configuration {
@@ -350,7 +397,7 @@ resource "azurerm_lb_rule" "lbnatrule_internal_v6" {
 //********************** Storage accounts **************************//
 module "vm_boot_diagnostics_storage" {
   source                                       = "../common/storage-account"
-  storage_account_deployment_mode              = var.storage_account_deployment_mode
+  storage_account_deployment_mode              = local.storage_account_deployment_mode
   existing_storage_account_name                = var.existing_storage_account_name
   existing_storage_account_resource_group_name = var.existing_storage_account_resource_group_name
   resource_group_name                          = module.common.resource_group_name
@@ -385,6 +432,7 @@ resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
   ]
   name                = var.vmss_name
   location            = module.common.resource_group_location
+  edge_zone           = local.edge_zone
   resource_group_name = module.common.resource_group_name
   sku                 = module.common.vm_size
   instances           = local.number_of_vm_instances
@@ -448,8 +496,11 @@ resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
   }
 
 
-  boot_diagnostics {
-    storage_account_uri = module.vm_boot_diagnostics_storage.storage_account_primary_blob_endpoint
+  dynamic "boot_diagnostics" {
+    for_each = local.edge_zone == null ? [1] : []
+    content {
+      storage_account_uri = module.vm_boot_diagnostics_storage.storage_account_primary_blob_endpoint
+    }
   }
 
   upgrade_mode = "Manual"

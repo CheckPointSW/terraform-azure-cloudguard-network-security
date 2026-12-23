@@ -465,9 +465,9 @@ Usages:
   ```
 - `Managed`: Uses a managed (automatically created) storage account for boot diagnostics.<br/>
 Usage: `storage_account_deployment_mode = "Managed"`
-- `None`: Disables boot diagnostics.<br/>
+- `None`: Behaves as Managed for regional VMSS deployments.<br/>
 Usage: `storage_account_deployment_mode = "None"`<br/>
-**Note:** When deploying a Virtual Machine Scale Set (VMSS) using Terraform, Azure does not currently support deployment without boot diagnostics. Therefore, setting storage_account_deployment_mode = "None" behaves the same as "Managed" — a managed storage account will still be created automatically.
+**Note:** For regional VMSS deployments, `None` behaves the same as `Managed`. Boot diagnostics is disabled in an Extended Zone, regardless of the selected storage account deployment mode.
 For more information, refer to the [Azure Terraform documentation](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/windows_virtual_machine_scale_set#boot_diagnostics-1).
 
 </details>
@@ -489,6 +489,19 @@ platform_fault_domain_count = 1
 
 </details>
 
+<details>
+<summary><b>Extended Zone</b></summary>
+
+Set `extended_zone` to the site name and `location` to its parent region. The module checks site availability against Azure metadata. The default `"None"` keeps regional deployment.
+```hcl
+location           = "westus"
+extended_zone      = "losangeles"
+orchestration_mode = "Uniform"
+```
+**Notes:** Extended Zone placement supports `Uniform` only; regional `Flexible` remains available. Changing the site can replace resources, including dependent public IPs and load balancers. Review the plan before applying.
+
+</details>
+
 ## Module variables
 
 | Name | Description | Type | Allowed values | Default | Required |
@@ -502,6 +515,7 @@ platform_fault_domain_count = 1
 | **resource_group_id** | Azure Resource Group ID. Required only when using a pre-existing Resource Group instead of creating a new one. | string | A valid Azure Resource Group ID. | "" | No |
 | **vmss_name** | The name of the Check Point VMSS Object. | string | 1-64 characters; alphanumerics and hyphens only; must not start or end with a hyphen.<br />Note: VMSS name must not contain reserved words based on: sk40179. | N/A | Yes |
 | **location** | The region where the resources will be deployed at. | string | The full list of Azure regions can be found at https://azure.microsoft.com/regions. | N/A | Yes |
+| **extended_zone** | Azure Extended Zone name for Uniform VMSS. Keep `location` set to its parent region. | string | `"None"` or a nonempty site name without leading/trailing whitespace. | `"None"` | No |
 | **tags** | Tags can be associated either globally across all resources or scoped to specific resource types. For example, a global tag can be defined as: {"all": {"example": "example"}}.<br/>Supported resource types for tag assignment include:<br>`all` (Applies tags universally to all resource instances)<br/>`resource-group`<br/>`virtual-network`<br/>`network-security-group`<br/>`network-interface`<br/>`public-ip`<br/>`public-ip-prefix`<br/>`load-balancer`<br/>`route-table`<br/>`storage-account`<br/>`virtual-machine-scale-set`<br/>`custom-image`<br/>`autoscale-setting`<br/>**Important:** When identical tag keys are defined both globally under `all` and within a specific resource scope, the tag value specified under `all` overrides the resource-specific tag. | map(map(string)) | N/A | {} | No |
 | **source_image_vhd_uri** | The URI of the blob containing the development image. Please use noCustomUri if you want to use marketplace images. VM sizes of the v6/v7 series are NVMe-only and are not supported with a custom VHD; use a marketplace image for them. | string | N/A | "noCustomUri" | No |
 | **admin_username** | The username of the local administrator used for the Virtual Machines. Due to Azure limitations, 'notused' name can be used. | string | N/A | "notused" | No |
