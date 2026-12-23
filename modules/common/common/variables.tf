@@ -308,7 +308,7 @@ variable "os_disk_type" {
   default     = null
 
   validation {
-    condition     = var.os_disk_type == null || contains(["Premium_LRS", "StandardSSD_LRS", "Standard_LRS"], var.os_disk_type)
+    condition     = var.os_disk_type == null ? true : contains(["Premium_LRS", "StandardSSD_LRS", "Standard_LRS"], var.os_disk_type)
     error_message = "Variable [os_disk_type] must be one of 'Premium_LRS', 'StandardSSD_LRS'."
   }
 }

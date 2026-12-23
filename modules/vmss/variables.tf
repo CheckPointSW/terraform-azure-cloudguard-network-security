@@ -54,6 +54,44 @@ variable "location" {
   type        = string
 }
 
+variable "extended_zone" {
+  description = "Azure Extended Zone name for Uniform VMSS, or 'None' for regional deployment. Keep location set to the site's parent region."
+  type        = string
+  default     = "None"
+  nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.extended_zone)) > 0 && var.extended_zone == trimspace(var.extended_zone)
+    error_message = "extended_zone must be 'None' or a nonempty Azure Extended Zone name without leading or trailing whitespace."
+  }
+
+  // Flexible VMSS is not currently supported in Extended Zones.
+  validation {
+    condition     = var.extended_zone == "None" || var.orchestration_mode != "Flexible"
+    error_message = "Extended Zone placement for Flexible VMSS is not implemented yet. Use Uniform for this increment, or set extended_zone to 'None' for regional Flexible deployment."
+  }
+
+  validation {
+    condition     = var.extended_zone == "None" || !var.enable_ipv6
+    error_message = "Extended Zone cannot be used with IPv6."
+  }
+
+  validation {
+    condition     = var.extended_zone == "None" || var.os_version != "R8110"
+    error_message = "Extended Zone requires version R81.20 or above."
+  }
+
+  validation {
+    condition     = var.extended_zone == "None" || contains(["Premium_LRS", "StandardSSD_LRS"], coalesce(var.os_disk_type, "StandardSSD_LRS"))
+    error_message = "Extended Zone requires Premium SSD or Standard SSD."
+  }
+
+  validation {
+    condition     = var.extended_zone == "None" || (var.availability_zones_num == "0" && length(var.availability_zones) == 0)
+    error_message = "Extended Zone cannot be used with Availability Zones."
+  }
+}
+
 variable "tags" {
   description = "Assign tags by resource."
   type        = map(map(string))
@@ -412,7 +450,7 @@ variable "os_disk_type" {
   default     = null
 
   validation {
-    condition     = var.os_disk_type == null || contains(["Premium_LRS", "StandardSSD_LRS", "Standard_LRS"], var.os_disk_type)
+    condition     = var.os_disk_type == null ? true : contains(["Premium_LRS", "StandardSSD_LRS", "Standard_LRS"], var.os_disk_type)
     error_message = "Variable [os_disk_type] must be one of 'Premium_LRS', 'StandardSSD_LRS'."
   }
 }
