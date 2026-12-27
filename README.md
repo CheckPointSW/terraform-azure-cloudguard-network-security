@@ -66,7 +66,7 @@ security_rules = [
 # Best Practices for Using CloudGuard Modules
 
 ## Prerequisites
-- [Terraform](https://www.terraform.io/downloads.html) version 1.9 or higher
+- [Terraform](https://www.terraform.io/downloads.html) version 1.9 or higher (1.11 or higher for the VMSS module, which writes the SIC key to Key Vault with a write-only argument)
 - An Azure identity (Service Principal, Managed Identity, or your Azure CLI user) with required permissions (see [Required Permissions](#required-permissions) below)
 
 ---
@@ -120,7 +120,7 @@ terraform apply
 The Azure identity used for authentication (Service Principal, Managed Identity, or Azure CLI user) must have the following permissions:
 
 - **Contributor** role - for creating and managing Azure resources
-- **User Access Administrator** role - for role assignments (required for VMSS deployments)
+- **User Access Administrator** role - for role assignments (required for VMSS deployments, for cloud metrics and for granting the instances access to the SIC key in Key Vault)
 - For additional roles and permissions, see [Azure Built-in Roles](https://learn.microsoft.com/he-il/azure/role-based-access-control/built-in-roles)
 
 For detailed information on creating a Service Principal and assigning roles, refer to:

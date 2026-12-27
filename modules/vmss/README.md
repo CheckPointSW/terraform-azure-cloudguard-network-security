@@ -450,6 +450,25 @@ If you cannot grant this permission, disable cloud metrics to skip the role assi
 </details>
 
 <details>
+<summary><b>SIC Key in Key Vault</b></summary>
+
+By default (`store_secrets_in_key_vault = true`) the module stores the SIC key in a Key Vault it creates in the resource group, and the VMSS model custom data carries only the secret URI. Every instance, including instances added later by scale out, reads the SIC key at first boot with a user-assigned managed identity that the module creates, grants **Key Vault Secrets User** on the Key Vault, and attaches to the scale set before any instance starts. This works with both Uniform and Flexible orchestration, and does not affect the system-assigned identity used by cloud metrics.
+To pass the SIC key in the custom data instead, as in earlier module versions, disable it:
+```
+store_secrets_in_key_vault = false
+```
+
+**Notes:**
+- Requires Terraform 1.11 or higher. The SIC key is written with a write-only argument, so it does not reach the plan or the Key Vault resources in the state.
+- Requires an image that reads secrets from Key Vault at first boot.
+- **Required permissions:** the deployer must be able to create role assignments (`Microsoft.Authorization/roleAssignments/write`), as with cloud metrics.
+- Do not delete the Key Vault, the `sic-key` secret, the identity or its role assignment while the scale set is in use: new instances need them to establish trust.
+- **Private endpoint:** when `instance_level_public_ipv4 = false`, the Key Vault gets a private endpoint in the frontend subnet and its public network access is disabled. No private DNS zone is created: the instances get the endpoint IP in the custom data and connect to it directly, so an existing `privatelink.vaultcore.azure.net` zone or custom DNS is not affected. Network security rules or routes on the frontend subnet must allow the instances to reach the endpoint IP on port 443.
+- **SIC key rotation:** rotating the SIC key through Terraform is not supported. The SIC key is written to the Key Vault only when it is created, so changing `sic_key` later does not update the secret. The instances always read the latest version of the secret. To rotate, set the new value in the `sic-key` secret, then update the CME template with the same value (`autoprov_cfg set template -tn <TEMPLATE_NAME> -otp <NEW_SIC_KEY>`). Instances that already established trust are not affected. Until both match, new instances fail to establish trust.
+
+</details>
+
+<details>
 <summary><b>Boot Diagnostics</b></summary>
 
 To use boot diagnostics you can choose the storage account type or you can disable the boot diagnostics entirely.<br/>
@@ -538,6 +557,7 @@ orchestration_mode = "Uniform"
 | **availability_zones** | An optional list specifying the Availability Zones to deploy into. When left empty, the module automatically uses zones starting from 1 up to the number of zones specified above. | list(string) | A list of distinct zones supported by the selected region (e.g. ["1", "2", "3"] or ["1"]). The list length must match the number of zones specified above, or be left empty. | [] | No |
 | **is_blink** | Define if blink image is used for deployment. | boolean | true;<br />false; | true | No |
 | **configuration_template_name** | The configuration template name as it appears in the configuration file. | string | Field cannot be empty. Only alphanumeric characters or '_'/'-' are allowed, and the name must be 1-30 characters long. | N/A | Yes |
+| **store_secrets_in_key_vault** | Store the SIC key in a Key Vault created in the resource group and pass only its secret URI in the custom data. The deployer must be able to create role assignments. With `instance_level_public_ipv4 = false` the Key Vault gets a private endpoint. | boolean | true;<br />false; | true | No |
 | **enable_custom_metrics** | Indicates whether Custom Metrics will be used for VMSS Scaling policy and VM monitoring. | boolean | true;<br />false; | true | No |
 | **management_name** | The name of the management server as it appears in the configuration file. | string | Field cannot be empty. Only alphanumeric characters or '_'/'-' are allowed, and the name must be 1-30 characters long. | N/A | Yes |
 | **management_IP** | Private IP of the management server, reached through eth0.<br/> Required only when `management_interface = "eth0-private"`; leave empty otherwise. | string | A single IPv4 address (no prefix length), or "". | "" | No |
@@ -636,7 +656,10 @@ terraform output -json              # View in JSON format
 |----------|-------------|-------------|
 | **Compute** | `vmss_id` | The ID of the Virtual Machine Scale Set. |
 |  | `vmss_name` | The name of the Virtual Machine Scale Set. |
-|  | `vmss_identity_principal_id` | The Principal ID of the VMSS system-assigned managed identity. Empty when custom metrics are disabled or in Flexible mode (SystemAssigned identity is unsupported on Flexible). |
+|  | `vmss_identity_principal_id` | The Principal ID of the VMSS system-assigned managed identity. Empty when both custom metrics and `store_secrets_in_key_vault` are disabled, or in Flexible mode (SystemAssigned identity is unsupported on Flexible). |
+| **Key Vault** | `key_vault_id` | The ID of the Key Vault holding the SIC key. Null when the SIC key is passed in the custom data. |
+|  | `sic_key_secret_uri` | The Key Vault URI of the SIC key secret read by the instances at first boot. Null when the SIC key is passed in the custom data. |
+|  | `key_vault_identity_id` | The ID of the user-assigned managed identity the instances use to read the SIC key. Null when the SIC key is passed in the custom data. |
 | **Resource Group** | `resource_group_name` | The name of the Resource Group. |
 |  | `resource_group_id` | The ID of the Resource Group. |
 |  | `resource_group_location` | The location of the Resource Group. |

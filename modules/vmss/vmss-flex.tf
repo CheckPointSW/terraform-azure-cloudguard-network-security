@@ -2,6 +2,8 @@
 resource "azurerm_orchestrated_virtual_machine_scale_set" "vmss_flex" {
   count = local.is_flexible ? 1 : 0
   depends_on = [
+    // The instances read the SIC key at first boot, so the identity role must already exist
+    module.key_vault,
     azurerm_lb_backend_address_pool.frontend_lb_pool_v6,
     azurerm_lb_backend_address_pool.backend_lb_pool_v6
   ]
@@ -18,10 +20,10 @@ resource "azurerm_orchestrated_virtual_machine_scale_set" "vmss_flex" {
   encryption_at_host_enabled = var.encryption_at_host_enabled
 
   dynamic "identity" {
-    for_each = length(var.user_assigned_identity_ids) > 0 ? [1] : []
+    for_each = length(local.user_assigned_identity_ids) > 0 ? [1] : []
     content {
       type         = "UserAssigned"
-      identity_ids = var.user_assigned_identity_ids
+      identity_ids = local.user_assigned_identity_ids
     }
   }
 

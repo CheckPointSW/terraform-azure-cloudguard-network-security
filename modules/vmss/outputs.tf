@@ -10,7 +10,7 @@ output "vmss_name" {
 
 output "vmss_identity_principal_id" {
   description = "The Principal ID of the VMSS system-assigned managed identity. Empty when custom metrics are disabled or in Flexible mode (SystemAssigned identity is unsupported on Flexible)."
-  value       = var.enable_custom_metrics && !local.is_flexible ? azurerm_linux_virtual_machine_scale_set.vmss[0].identity[0].principal_id : ""
+  value       = local.vmss_principal_id
 }
 
 output "resource_group_name" {
@@ -71,4 +71,19 @@ output "instance_public_ip_prefix_cidr" {
 output "backend_lb_private_ip" {
   description = "The private IPv4 address of the backend load balancer frontend. Null when deployment_mode is 'External' or 'None'."
   value       = local.create_backend_lb ? azurerm_lb.backend_lb[0].frontend_ip_configuration[0].private_ip_address : null
+}
+
+output "key_vault_id" {
+  description = "Resource ID of the Key Vault holding the SIC key. Null when the SIC key is passed in the custom data."
+  value       = one(module.key_vault[*].key_vault_id)
+}
+
+output "sic_key_secret_uri" {
+  description = "Key Vault URI of the SIC key secret read by the instances at first boot. Null when the SIC key is passed in the custom data."
+  value       = one(module.key_vault[*].secret_uris["sicKey"])
+}
+
+output "key_vault_identity_id" {
+  description = "Resource ID of the user-assigned managed identity the instances use to read the SIC key. Null when the SIC key is passed in the custom data."
+  value       = one(module.key_vault[*].identity_id)
 }

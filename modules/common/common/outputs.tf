@@ -118,3 +118,8 @@ output "regions" {
 output "SSH_authentication_type_condition" {
   value = var.authentication_type == "SSH Public Key" ? true : false
 }
+
+output "deployment_features" {
+  description = "The deployment features as the deploymentFeatures custom data value (name:value,...). Characters that are not allowed in a value are replaced with '_'."
+  value       = join(",", [for name, value in var.deployment_features : "${name}:${replace(value, "/[^A-Za-z0-9_./-]/", "_")}"])
+}

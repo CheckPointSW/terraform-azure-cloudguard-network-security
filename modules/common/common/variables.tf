@@ -344,3 +344,9 @@ variable "role_definition" {
   type        = string
   default     = "Contributor"
 }
+
+variable "deployment_features" {
+  description = "Features of the deployment to report to CPDiag, as a map of feature name to a short value (for example { enableIpv6 = \"yes\" }). Do not include names, addresses or secrets."
+  type        = map(string)
+  default     = {}
+}
