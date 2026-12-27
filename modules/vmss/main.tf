@@ -39,6 +39,7 @@ module "common" {
   serial_console_password_hash   = var.serial_console_password_hash
   maintenance_mode_password_hash = var.maintenance_mode_password_hash
   tags                           = merge(lookup(var.tags, "resource-group", {}), lookup(var.tags, "all", {}))
+  deployment_features            = local.deployment_features
 }
 
 //********************** Network Security Group **************************//
@@ -427,6 +428,8 @@ moved {
 resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
   count = local.is_flexible ? 0 : 1
   depends_on = [
+    // The instances read the SIC key at first boot, so the identity role must already exist
+    module.key_vault,
     azurerm_lb_backend_address_pool.frontend_lb_pool_v6,
     azurerm_lb_backend_address_pool.backend_lb_pool_v6
   ]
@@ -442,14 +445,14 @@ resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
   encryption_at_host_enabled = var.encryption_at_host_enabled
 
   dynamic "identity" {
-    for_each = (var.enable_custom_metrics || length(var.user_assigned_identity_ids) > 0) ? [1] : []
+    for_each = (var.enable_custom_metrics || length(local.user_assigned_identity_ids) > 0) ? [1] : []
     content {
       type = (
-        var.enable_custom_metrics && length(var.user_assigned_identity_ids) > 0 ? "SystemAssigned, UserAssigned" :
+        var.enable_custom_metrics && length(local.user_assigned_identity_ids) > 0 ? "SystemAssigned, UserAssigned" :
         var.enable_custom_metrics ? "SystemAssigned" :
         "UserAssigned"
       )
-      identity_ids = length(var.user_assigned_identity_ids) > 0 ? var.user_assigned_identity_ids : null
+      identity_ids = length(local.user_assigned_identity_ids) > 0 ? local.user_assigned_identity_ids : null
     }
   }
 
@@ -636,6 +639,22 @@ resource "azurerm_monitor_autoscale_setting" "vmss_settings" {
   }
 
   tags = merge(lookup(var.tags, "autoscale-setting", {}), lookup(var.tags, "all", {}))
+}
+
+//********************** Key Vault **************************//
+// Holds the SIC key that CME uses for every instance the scale set creates, so it is not kept in
+// the VMSS model custom data. Its identity is attached to the scale set.
+module "key_vault" {
+  count  = var.store_secrets_in_key_vault ? 1 : 0
+  source = "../common/key-vault"
+
+  resource_group_name        = module.common.resource_group_name
+  location                   = module.common.resource_group_location
+  tags                       = merge(lookup(var.tags, "key-vault", {}), lookup(var.tags, "all", {}))
+  secret_names               = { sicKey = "sic-key" }
+  secret_values              = { sicKey = var.sic_key }
+  enable_private_endpoint    = local.key_vault_private
+  private_endpoint_subnet_id = local.key_vault_private ? module.vnet.subnets[0] : ""
 }
 
 resource "azurerm_role_assignment" "custom_metrics_role_assignment" {

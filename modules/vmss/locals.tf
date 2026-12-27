@@ -61,11 +61,57 @@ locals {
 
   vmss_principal_id = var.enable_custom_metrics && !local.is_flexible ? azurerm_linux_virtual_machine_scale_set.vmss[0].identity[0].principal_id : ""
 
+  // The Key Vault identity is user-assigned, so it works on both Uniform and Flexible
+  key_vault_private = var.store_secrets_in_key_vault && !var.instance_level_public_ipv4
+  user_assigned_identity_ids = concat(
+    var.user_assigned_identity_ids,
+    var.store_secrets_in_key_vault ? [module.key_vault[0].identity_id] : []
+  )
+
   vmss_zones = var.availability_zones_num == "0" ? null : (
     length(var.availability_zones) == 0 ? [for i in range(1, tonumber(var.availability_zones_num) + 1) : tostring(i)] : var.availability_zones
   )
 
   // Custom metrics is forced off on Flexible (SystemAssigned identity unsupported there).
+  // Reported to CPDiag once, at first boot. To report a new feature, add it here: no CGE or CPDiag change is needed
+  deployment_features = {
+    orchestrationMode        = var.orchestration_mode
+    vnetNewOrExisting        = var.address_space != "" ? "new" : "existing"
+    ipStack                  = var.enable_ipv6 ? "dualStack" : "ipv4Only"
+    instanceLevelPublicIPv4  = var.instance_level_public_ipv4 ? "yes" : "no"
+    publicIPPrefix           = var.instance_public_ip_prefix_mode != "None" ? "yes" : "no"
+    createNewIPPrefix        = var.instance_public_ip_prefix_mode == "New" ? "yes" : "no"
+    IPv4Length               = var.instance_public_ip_prefix_mode != "None" ? "/${32 - log(var.instance_public_ip_prefix_address_count, 2)}" : "none"
+    frontendLbPublicIPPrefix = local.create_frontend_lb && var.use_public_ip_prefix ? (var.create_public_ip_prefix ? "new" : "existing") : "no"
+    floatingIP               = var.enable_floating_ip ? "yes" : "no"
+    deploymentMode           = var.deployment_mode
+    externalLb               = length(var.frontend_lb_pool_ids) > 0 ? "existing" : "new"
+    internalLb               = length(var.backend_lb_pool_ids) > 0 ? "existing" : "new"
+    appLoadDistribution      = var.frontend_load_distribution
+    ilbLoadDistribution      = var.backend_load_distribution
+    deployNewNSG             = var.enable_nsg && var.nsg_id == "" ? "yes" : "no"
+    storageAccountDeployMode = local.storage_account_deployment_mode
+    addStorageAccountIpRules = var.add_storage_account_ip_rules ? "yes" : "no"
+    customMetrics            = (var.enable_custom_metrics && !local.is_flexible) ? "yes" : "no"
+    storeSecretsInKeyVault   = var.store_secrets_in_key_vault ? "yes" : "no"
+    availabilityZones        = local.vmss_zones == null ? "0" : tostring(length(local.vmss_zones))
+    platformFaultDomainCount = tostring(var.platform_fault_domain_count)
+    authenticationType       = var.authentication_type == "SSH Public Key" ? "sshPublicKey" : "password"
+    mgmtInterface            = var.management_interface
+    extendedZone             = local.edge_zone == null ? "no" : "yes"
+    vmSize                   = var.vm_size
+    diskType                 = module.common.os_disk_type
+    diskSizeGB               = var.disk_size
+    encryptionAtHost         = var.encryption_at_host_enabled ? "yes" : "no"
+    customImage              = var.source_image_vhd_uri != "noCustomUri" ? "yes" : "no"
+    bootstrapScript          = var.bootstrap_script != "" ? "yes" : "no"
+    instanceCount            = local.number_of_vm_instances
+    minInstanceCount         = var.minimum_number_of_vm_instances
+    maxInstanceCount         = var.maximum_number_of_vm_instances
+  }
+
+  key_vault_variables = var.store_secrets_in_key_vault ? module.key_vault[0].cloud_config_variables : {}
+
   vmss_custom_data = base64encode(templatefile("${path.module}/cloud-init.sh", {
     installation_type              = module.common.installation_type
     allow_upload_download          = module.common.allow_upload_download
@@ -76,13 +122,17 @@ locals {
     is_blink                       = module.common.is_blink
     bootstrap_script64             = base64encode(var.bootstrap_script)
     location                       = module.common.resource_group_location
-    sic_key                        = var.sic_key
+    sic_key                        = var.store_secrets_in_key_vault ? "" : var.sic_key
+    sic_key_secret_uri             = lookup(local.key_vault_variables, "sicKeySecretUri", "")
+    key_vault_private_ip           = lookup(local.key_vault_variables, "keyVaultPrivateIp", "")
+    key_vault_identity_client_id   = lookup(local.key_vault_variables, "keyVaultIdentityClientId", "")
     vnet                           = module.vnet.subnet_prefixes[0]
     enable_custom_metrics          = (var.enable_custom_metrics && !local.is_flexible) ? "yes" : "no"
     admin_shell                    = var.admin_shell
     serial_console_password_hash   = var.serial_console_password_hash
     maintenance_mode_password_hash = var.maintenance_mode_password_hash
     set_health_probe               = var.set_static_health_probe
+    deployment_features            = module.common.deployment_features
   }))
 
   # management_interface is eth0-public / eth0-private / eth1-private, never bare "eth0".

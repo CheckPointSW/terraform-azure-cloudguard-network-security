@@ -167,6 +167,12 @@ variable "sic_key" {
   }
 }
 
+variable "store_secrets_in_key_vault" {
+  description = "Store the SIC key in a Key Vault created in the resource group, and pass only its secret URI in the custom data. Each instance reads it at first boot with a user-assigned managed identity created and granted access before the scale set, so the deployer must be able to create role assignments. When instance_level_public_ipv4 is false, the Key Vault gets a private endpoint and public access is disabled. Requires an image that reads secrets from Key Vault."
+  type        = bool
+  default     = true
+}
+
 variable "serial_console_password_hash" {
   description = "(Optional) Password hash for serial console connection. Relevant when using SSH Public Key authentication."
   type        = string
