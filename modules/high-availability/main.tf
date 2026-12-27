@@ -23,6 +23,7 @@ module "common" {
   serial_console_password_hash   = var.serial_console_password_hash
   maintenance_mode_password_hash = var.maintenance_mode_password_hash
   tags                           = merge(lookup(var.tags, "resource-group", {}), lookup(var.tags, "all", {}))
+  deployment_features            = local.deployment_features
 }
 
 //********************** Network Security Group **************************//
@@ -128,7 +129,7 @@ resource "azurerm_public_ip_prefix" "public_ip_prefix" {
 }
 
 resource "azurerm_public_ip" "public_ip" {
-  count               = 2
+  count               = var.enable_public_ips ? 2 : 0
   name                = "${var.cluster_name}${count.index + 1}_IP"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -141,6 +142,7 @@ resource "azurerm_public_ip" "public_ip" {
 }
 
 resource "azurerm_public_ip" "cluster_vip" {
+  count               = var.enable_cluster_vips ? 1 : 0
   name                = var.cluster_name
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -153,7 +155,7 @@ resource "azurerm_public_ip" "cluster_vip" {
 }
 
 resource "azurerm_public_ip" "vips" {
-  count               = length(var.vips_names)
+  count               = var.enable_cluster_vips ? length(var.vips_names) : 0
   name                = var.vips_names[count.index]
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -184,27 +186,18 @@ resource "azurerm_network_interface" "nic_vip" {
     subnet_id                     = module.vnet.subnets[0]
     private_ip_address_allocation = module.vnet.allocation_method
     private_ip_address            = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host)
-    public_ip_address_id          = azurerm_public_ip.public_ip.0.id
-  }
-
-  ip_configuration {
-    name                          = "cluster-vip"
-    subnet_id                     = module.vnet.subnets[0]
-    primary                       = false
-    private_ip_address_allocation = module.vnet.allocation_method
-    private_ip_address            = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 2)
-    public_ip_address_id          = azurerm_public_ip.cluster_vip.id
+    public_ip_address_id          = var.enable_public_ips ? azurerm_public_ip.public_ip[0].id : null
   }
 
   dynamic "ip_configuration" {
-    for_each = var.vips_names
+    for_each = local.eth0_vips
     content {
-      name                          = "cluster-vip-${index(var.vips_names, ip_configuration.value) + 1}"
+      name                          = ip_configuration.value.name
       subnet_id                     = module.vnet.subnets[0]
       primary                       = false
       private_ip_address_allocation = module.vnet.allocation_method
-      private_ip_address            = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 2 + index(var.vips_names, ip_configuration.value) + 1)
-      public_ip_address_id          = azurerm_public_ip.vips[index(var.vips_names, ip_configuration.value)].id
+      private_ip_address            = ip_configuration.value.addr
+      public_ip_address_id          = ip_configuration.key == 0 ? azurerm_public_ip.cluster_vip[0].id : azurerm_public_ip.vips[ip_configuration.key - 1].id
     }
   }
 
@@ -220,13 +213,14 @@ resource "azurerm_network_interface" "nic_vip" {
 }
 
 resource "azurerm_network_interface_backend_address_pool_association" "nic_vip_lb_association" {
+  count = var.enable_external_lb ? 1 : 0
   depends_on = [
     azurerm_network_interface.nic_vip,
     azurerm_lb_backend_address_pool.frontend_lb_pool
   ]
   network_interface_id    = azurerm_network_interface.nic_vip.id
   ip_configuration_name   = "ipconfig1"
-  backend_address_pool_id = azurerm_lb_backend_address_pool.frontend_lb_pool.id
+  backend_address_pool_id = azurerm_lb_backend_address_pool.frontend_lb_pool[0].id
 }
 
 resource "azurerm_network_interface" "nic" {
@@ -247,7 +241,7 @@ resource "azurerm_network_interface" "nic" {
     subnet_id                     = module.vnet.subnets[0]
     private_ip_address_allocation = module.vnet.allocation_method
     private_ip_address            = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 1)
-    public_ip_address_id          = azurerm_public_ip.public_ip.1.id
+    public_ip_address_id          = var.enable_public_ips ? azurerm_public_ip.public_ip[1].id : null
   }
 
   lifecycle {
@@ -262,13 +256,14 @@ resource "azurerm_network_interface" "nic" {
 }
 
 resource "azurerm_network_interface_backend_address_pool_association" "nic_lb_association" {
+  count = var.enable_external_lb ? 1 : 0
   depends_on = [
     azurerm_network_interface.nic,
     azurerm_lb_backend_address_pool.frontend_lb_pool
   ]
   network_interface_id    = azurerm_network_interface.nic.id
   ip_configuration_name   = "ipconfig1"
-  backend_address_pool_id = azurerm_lb_backend_address_pool.frontend_lb_pool.id
+  backend_address_pool_id = azurerm_lb_backend_address_pool.frontend_lb_pool[0].id
 }
 
 resource "azurerm_network_interface" "nic1" {
@@ -307,7 +302,7 @@ resource "azurerm_network_interface_backend_address_pool_association" "nic1_lb_a
 //********************** Additional NICs (eth2+) **************************//
 // Attached to member 1's VIP ipconfig so it fails over with the cluster address, as for eth0.
 resource "azurerm_public_ip" "additional_vip" {
-  for_each            = local.additional_nics
+  for_each            = var.enable_cluster_vips ? local.additional_nics : {}
   name                = "${var.cluster_name}-${each.key}"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -339,7 +334,7 @@ resource "azurerm_network_interface" "additional" {
   }
 
   dynamic "ip_configuration" {
-    for_each = each.value.member == 1 ? [1] : []
+    for_each = each.value.member == 1 && var.enable_cluster_vips ? [1] : []
     content {
       name                          = "cluster-vip-${each.value.eth_key}"
       subnet_id                     = local.additional_subnet_ids[each.value.eth_key]
@@ -363,6 +358,7 @@ resource "azurerm_network_interface" "additional" {
 
 //********************** Load Balancers **************************//
 resource "azurerm_public_ip" "public_ip_lb" {
+  count               = var.enable_external_lb ? 1 : 0
   name                = "frontend_lb_ip"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -375,6 +371,7 @@ resource "azurerm_public_ip" "public_ip_lb" {
 }
 
 resource "azurerm_lb" "frontend_lb" {
+  count               = var.enable_external_lb ? 1 : 0
   name                = "frontend-lb"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
@@ -383,14 +380,15 @@ resource "azurerm_lb" "frontend_lb" {
 
   frontend_ip_configuration {
     name                 = "LoadBalancerFrontend"
-    public_ip_address_id = azurerm_public_ip.public_ip_lb.id
+    public_ip_address_id = azurerm_public_ip.public_ip_lb[0].id
   }
 
   tags = merge(lookup(var.tags, "load-balancer", {}), lookup(var.tags, "all", {}))
 }
 
 resource "azurerm_lb_backend_address_pool" "frontend_lb_pool" {
-  loadbalancer_id = azurerm_lb.frontend_lb.id
+  count           = var.enable_external_lb ? 1 : 0
+  loadbalancer_id = azurerm_lb.frontend_lb[0].id
   name            = "frontend-lb-pool"
 }
 
@@ -417,8 +415,8 @@ resource "azurerm_lb_backend_address_pool" "backend_lb_pool" {
 }
 
 resource "azurerm_lb_probe" "azure_lb_healprob" {
-  count               = 2
-  loadbalancer_id     = count.index == 0 ? azurerm_lb.frontend_lb.id : azurerm_lb.backend_lb.id
+  for_each            = merge({ backend = azurerm_lb.backend_lb.id }, var.enable_external_lb ? { frontend = azurerm_lb.frontend_lb[0].id } : {})
+  loadbalancer_id     = each.value
   name                = var.lb_probe_name
   protocol            = var.lb_probe_protocol
   port                = var.lb_probe_port
@@ -435,7 +433,7 @@ resource "azurerm_lb_rule" "backend_lb_rules" {
   frontend_ip_configuration_name = "backend-lb"
   load_distribution              = "Default"
   backend_address_pool_ids       = [azurerm_lb_backend_address_pool.backend_lb_pool.id]
-  probe_id                       = azurerm_lb_probe.azure_lb_healprob[1].id
+  probe_id                       = azurerm_lb_probe.azure_lb_healprob["backend"].id
   floating_ip_enabled            = var.enable_floating_ip
 }
 
@@ -531,28 +529,7 @@ resource "azurerm_virtual_machine" "vm_instance_availability_set" {
     computer_name  = "${lower(var.cluster_name)}${count.index + 1}"
     admin_username = module.common.admin_username
     admin_password = module.common.admin_password
-    custom_data = templatefile("${path.module}/cloud-init.sh", {
-      installation_type              = module.common.installation_type
-      allow_upload_download          = module.common.allow_upload_download
-      os_version                     = module.common.os_version
-      module_name                    = module.common.module_name
-      module_version                 = module.common.module_version
-      template_type                  = "terraform"
-      is_blink                       = module.common.is_blink
-      bootstrap_script64             = base64encode(var.bootstrap_script)
-      location                       = module.common.resource_group_location
-      sic_key                        = var.sic_key
-      tenant_id                      = var.tenant_id
-      virtual_network                = module.vnet.name
-      cluster_name                   = var.cluster_name
-      external_private_addresses     = azurerm_network_interface.nic_vip.ip_configuration[1].private_ip_address
-      enable_custom_metrics          = var.enable_custom_metrics ? "yes" : "no"
-      admin_shell                    = var.admin_shell
-      serial_console_password_hash   = var.serial_console_password_hash
-      maintenance_mode_password_hash = var.maintenance_mode_password_hash
-      deploy_additional_nic          = var.deploy_additional_nic
-      additional_cluster_vips        = local.additional_cluster_vips
-    })
+    custom_data    = local.cloud_init
   }
 
   os_profile_linux_config {
@@ -630,28 +607,7 @@ resource "azurerm_virtual_machine" "vm_instance_availability_zone" {
     computer_name  = "${lower(var.cluster_name)}${count.index + 1}"
     admin_username = module.common.admin_username
     admin_password = module.common.admin_password
-    custom_data = templatefile("${path.module}/cloud-init.sh", {
-      installation_type              = module.common.installation_type
-      allow_upload_download          = module.common.allow_upload_download
-      os_version                     = module.common.os_version
-      module_name                    = module.common.module_name
-      module_version                 = module.common.module_version
-      template_type                  = "terraform"
-      is_blink                       = module.common.is_blink
-      bootstrap_script64             = base64encode(var.bootstrap_script)
-      location                       = module.common.resource_group_location
-      sic_key                        = var.sic_key
-      tenant_id                      = var.tenant_id
-      virtual_network                = module.vnet.name
-      cluster_name                   = var.cluster_name
-      external_private_addresses     = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 2)
-      enable_custom_metrics          = var.enable_custom_metrics ? "yes" : "no"
-      admin_shell                    = var.admin_shell
-      serial_console_password_hash   = var.serial_console_password_hash
-      maintenance_mode_password_hash = var.maintenance_mode_password_hash
-      deploy_additional_nic          = var.deploy_additional_nic
-      additional_cluster_vips        = local.additional_cluster_vips
-    })
+    custom_data    = local.cloud_init
   }
 
   os_profile_linux_config {
@@ -701,28 +657,7 @@ resource "azurerm_linux_virtual_machine" "vm_instance_availability_zone_extended
     azurerm_network_interface.nic1.1.id
   ], local.member_additional_nic_ids[count.index + 1])
 
-  custom_data = base64encode(templatefile("${path.module}/cloud-init.sh", {
-    installation_type              = module.common.installation_type
-    allow_upload_download          = module.common.allow_upload_download
-    os_version                     = module.common.os_version
-    module_name                    = module.common.module_name
-    module_version                 = module.common.module_version
-    template_type                  = "terraform"
-    is_blink                       = module.common.is_blink
-    bootstrap_script64             = base64encode(var.bootstrap_script)
-    location                       = module.common.resource_group_location
-    sic_key                        = var.sic_key
-    tenant_id                      = var.tenant_id
-    virtual_network                = module.vnet.name
-    cluster_name                   = var.cluster_name
-    external_private_addresses     = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 2)
-    enable_custom_metrics          = var.enable_custom_metrics ? "yes" : "no"
-    admin_shell                    = var.admin_shell
-    serial_console_password_hash   = var.serial_console_password_hash
-    maintenance_mode_password_hash = var.maintenance_mode_password_hash
-    deploy_additional_nic          = var.deploy_additional_nic
-    additional_cluster_vips        = local.additional_cluster_vips
-  }))
+  custom_data = base64encode(local.cloud_init)
 
   identity {
     type = module.common.vm_instance_identity

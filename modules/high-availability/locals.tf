@@ -57,8 +57,16 @@ locals {
     ]
   }
 
+  eth0_vips = [
+    for index in range(var.enable_cluster_vips ? 1 + length(var.vips_names) : 0) : {
+      name     = index == 0 ? "cluster-vip" : "cluster-vip-${index}"
+      addr     = cidrhost(module.vnet.subnet_prefixes[0], var.frontend_private_ip_start_host + 2 + index)
+      pip_name = index == 0 ? var.cluster_name : var.vips_names[index - 1]
+    }
+  ]
+
   # Cross-repo contract: keys must match the ARM template and CGE's get_additional_cluster_vips.
-  additional_cluster_vips = jsonencode({
+  additional_cluster_vips = var.enable_cluster_vips ? jsonencode({
     for eth_key, nic in local.additional_nics : eth_key => [
       {
         name             = "cluster-vip-${eth_key}"
@@ -66,5 +74,61 @@ locals {
         publicIPAddress  = "${var.cluster_name}-${eth_key}"
       }
     ]
+  }) : ""
+
+  bootstrap_vips = join(", ", [
+    for v in local.eth0_vips :
+    "{\"name\": \"${v.name}\", \"privateIPAddress\": \"${v.addr}\", \"publicIPAddress\": \"${v.pip_name}\"}"
+  ])
+
+  // Reported to CPDiag once, at first boot. To report a new feature, add it here: no CGE or CPDiag change is needed.
+  // Names match the ARM template.
+  deployment_features = {
+    vnetNewOrExisting          = local.create_new_vnet ? "new" : "existing"
+    floatingIP                 = var.enable_floating_ip ? "yes" : "no"
+    deployPublicIPs            = var.enable_public_ips ? "yes" : "no"
+    deployExternalLoadBalancer = var.enable_external_lb ? "yes" : "no"
+    VipsNumber                 = tostring(var.enable_cluster_vips ? 1 + length(var.vips_names) : 0)
+    publicIPPrefix             = var.use_public_ip_prefix ? "yes" : "no"
+    createNewIPPrefix          = var.use_public_ip_prefix && var.create_public_ip_prefix ? "yes" : "no"
+    deployAdditionalNic        = var.deploy_additional_nic ? "yes" : "no"
+    deployNewNSG               = var.nsg_id == "" ? "yes" : "no"
+    availabilityZones          = tostring(var.availability_type == "Availability Zone" ? length(var.availability_zones) : 0)
+    storageAccountDeployMode   = local.storage_account_deployment_mode
+    addStorageAccountIpRules   = var.add_storage_account_ip_rules ? "yes" : "no"
+    customMetrics              = var.enable_custom_metrics ? "yes" : "no"
+    authenticationType         = var.authentication_type == "SSH Public Key" ? "sshPublicKey" : "password"
+    extendedZone               = local.edge_zone == null ? "no" : "yes"
+    vmSize                     = var.vm_size
+    diskType                   = module.common.os_disk_type
+    diskSizeGB                 = var.disk_size
+    customImage                = var.source_image_vhd_uri != "noCustomUri" ? "yes" : "no"
+    bootstrapScript            = var.bootstrap_script != "" ? "yes" : "no"
+  }
+
+  cloud_init = templatefile("${path.module}/cloud-init.sh", {
+    enable_cluster_vips            = var.enable_cluster_vips
+    bootstrap_vips                 = local.bootstrap_vips
+    deploy_additional_nic          = var.deploy_additional_nic
+    additional_cluster_vips        = local.additional_cluster_vips
+    installation_type              = module.common.installation_type
+    allow_upload_download          = module.common.allow_upload_download
+    os_version                     = module.common.os_version
+    module_name                    = module.common.module_name
+    module_version                 = module.common.module_version
+    template_type                  = "terraform"
+    is_blink                       = module.common.is_blink
+    bootstrap_script64             = base64encode(var.bootstrap_script)
+    location                       = module.common.resource_group_location
+    sic_key                        = var.sic_key
+    tenant_id                      = var.tenant_id
+    virtual_network                = module.vnet.name
+    cluster_name                   = var.cluster_name
+    external_private_addresses     = try(local.eth0_vips[0].addr, "")
+    enable_custom_metrics          = var.enable_custom_metrics ? "yes" : "no"
+    admin_shell                    = var.admin_shell
+    serial_console_password_hash   = var.serial_console_password_hash
+    maintenance_mode_password_hash = var.maintenance_mode_password_hash
+    deployment_features            = module.common.deployment_features
   })
 }

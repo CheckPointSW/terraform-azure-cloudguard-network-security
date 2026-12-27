@@ -411,6 +411,29 @@ variable "security_rules" {
   ]
 }
 
+variable "enable_public_ips" {
+  description = "Deploy public IPs for the cluster members. If false, enable_cluster_vips must also be false, because cluster VIPs need public IPs."
+  type        = bool
+  default     = true
+}
+
+variable "enable_external_lb" {
+  description = "Create the external load balancer and its public IP."
+  type        = bool
+  default     = true
+}
+
+variable "enable_cluster_vips" {
+  description = "Deploy the cluster VIPs. If false, no VIP is deployed on any NIC. If true, enable_public_ips must be true."
+  type        = bool
+  default     = true
+
+  validation {
+    condition     = var.enable_public_ips || !var.enable_cluster_vips
+    error_message = "enable_cluster_vips requires enable_public_ips = true."
+  }
+}
+
 variable "vips_names" {
   description = "Names to be used for the VIPs."
   type        = list(string)
@@ -420,6 +443,11 @@ variable "vips_names" {
   validation {
     condition     = length(var.vips_names) < 10
     error_message = "The number of VIPs must be less than 10."
+  }
+
+  validation {
+    condition     = var.enable_cluster_vips || length(var.vips_names) == 0
+    error_message = "vips_names requires enable_cluster_vips = true."
   }
 }
 
@@ -468,6 +496,11 @@ variable "use_public_ip_prefix" {
   validation {
     condition     = var.extended_zone == "None" || !var.use_public_ip_prefix
     error_message = "Public IP prefix (use_public_ip_prefix) is not supported in extended zone deployments."
+  }
+
+  validation {
+    condition     = var.enable_public_ips || !var.use_public_ip_prefix
+    error_message = "use_public_ip_prefix requires enable_public_ips = true."
   }
 }
 
