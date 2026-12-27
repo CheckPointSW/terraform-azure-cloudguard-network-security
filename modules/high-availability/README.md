@@ -91,6 +91,21 @@ module "example_module" {
 }
 ```
 
+## Public IPs, External Load Balancer and Cluster VIPs
+These are controlled by `enable_public_ips`, `enable_external_lb` and `enable_cluster_vips` (all default to `true`).
+
+- `enable_public_ips` - deploys a public IP on each cluster member. If set to `false`, the members have no public IP and `enable_cluster_vips` must also be set to `false`.
+- `enable_external_lb` - deploys the external load balancer and its frontend public IP. It is independent of the other two.
+- `enable_cluster_vips` - deploys the cluster VIPs (the base VIP plus one per name in `vips_names`). If set to `false`, no VIP is deployed on any NIC and `vips_names` must be empty. If set to `true`, `enable_public_ips` must also be `true`.
+- `use_public_ip_prefix` - if set to `true`, `enable_public_ips` must also be `true`.
+
+Example without public IPs, external load balancer and cluster VIPs:
+```hcl
+enable_public_ips   = false
+enable_external_lb  = false
+enable_cluster_vips = false
+```
+
 ## Extended Zone Support
 This module supports Azure Extended Zones through the `extended_zone` variable.
 
@@ -247,7 +262,10 @@ Usage: `storage_account_deployment_mode = "None"`<br/>
 | **existing_storage_account_resource_group_name** | The existing storage account resource group name.<br/> Relevant only if `storage_account_deployment_mode = "Existing"`. | string | N/A | "" | No |
 | **sku** | SKU | string | N/A | "Standard" | No |
 | **security_rules** | Security rules for the Network Security Group. | list(any) | A security rule composed of: {name, priority, direction, access, protocol, source_port_ranges, destination_port_ranges, source_address_prefix, destination_address_prefix, description} | Allow all inbound traffic. | No |
-| **vips_names** | Names for additional Virtual IP addresses beyond the primary cluster VIP. Each name creates a corresponding public IP resource. | list(string) | N/A | [] | No |
+| **enable_public_ips** | Deploy public IPs for the cluster members. Set to false only with `enable_cluster_vips = false`. | bool | true or false | true | No |
+| **enable_external_lb** | Deploy the external load balancer and its frontend public IP. | bool | true or false | true | No |
+| **enable_cluster_vips** | Deploy the cluster VIPs and their public IPs. When false, the cluster members fail over by load balancer health probe. Requires `enable_public_ips = true`. | bool | true or false | true | No |
+| **vips_names** | Names for additional Virtual IP addresses beyond the primary cluster VIP. Each name creates a corresponding public IP resource. Requires `enable_cluster_vips = true`. | list(string) | N/A | [] | No |
 | **lb_probe_name** | Name to be used for lb health probe. | string | N/A | "health_prob_port" | No |
 | **lb_probe_port** | Port to be used for load balancer health probes and rules. | string | N/A | "8117" | No |
 | **lb_probe_protocol** | Protocols to be used for load balancer health probes and rules. | string | N/A | "Tcp" | No |

@@ -40,17 +40,17 @@ output "cluster_member_public_ip_dns_names" {
 
 output "cluster_vip_public_ip" {
   description = "The cluster VIP public IPv4 address."
-  value       = azurerm_public_ip.cluster_vip.ip_address
+  value       = var.enable_cluster_vips ? azurerm_public_ip.cluster_vip[0].ip_address : null
 }
 
 output "cluster_vip_dns_name" {
   description = "The FQDN of the cluster VIP public IP."
-  value       = azurerm_public_ip.cluster_vip.fqdn
+  value       = var.enable_cluster_vips ? azurerm_public_ip.cluster_vip[0].fqdn : null
 }
 
 output "cluster_vip_id" {
   description = "The resource ID of the cluster VIP public IP."
-  value       = azurerm_public_ip.cluster_vip.id
+  value       = var.enable_cluster_vips ? azurerm_public_ip.cluster_vip[0].id : null
 }
 
 output "additional_vip_public_ips" {
@@ -85,17 +85,17 @@ output "public_ip_prefix_id" {
 
 output "lb_external_id" {
   description = "The ID of the external (frontend) load balancer."
-  value       = azurerm_lb.frontend_lb.id
+  value       = var.enable_external_lb ? azurerm_lb.frontend_lb[0].id : null
 }
 
 output "lb_external_public_ip" {
   description = "The public IPv4 address of the external (frontend) load balancer."
-  value       = azurerm_public_ip.public_ip_lb.ip_address
+  value       = var.enable_external_lb ? azurerm_public_ip.public_ip_lb[0].ip_address : null
 }
 
 output "lb_external_public_ip_dns_name" {
   description = "The FQDN of the external (frontend) load balancer's public IP."
-  value       = azurerm_public_ip.public_ip_lb.fqdn
+  value       = var.enable_external_lb ? azurerm_public_ip.public_ip_lb[0].fqdn : null
 }
 
 output "lb_internal_id" {
