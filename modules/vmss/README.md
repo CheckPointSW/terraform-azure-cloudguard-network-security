@@ -427,8 +427,10 @@ For `New`, choose 16 (default), 8, 4 or 2 addresses; the module calculates the A
 
 Both `New` and `Existing` require `instance_level_public_ipv4 = true`.
 
-- **New:** Keep `maximum_number_of_vm_instances` within the selected address count. Prefix zones follow the VMSS configuration and regional metadata.
+- **New:** `maximum_number_of_vm_instances` can't exceed the address count. The prefix matches the scale set's zone or Extended Zone (multiple zones: zone-redundant).
 - **Existing:** Supply a Standard IPv4 prefix in the same subscription and region, with compatible zones and enough free addresses for the scale set.
+
+For `Existing` in an Extended Zone, supply the ID of a prefix created in the same Extended Zone as the Uniform VMSS.
 
 </details>
 

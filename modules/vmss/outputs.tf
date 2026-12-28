@@ -65,7 +65,9 @@ output "instance_public_ip_prefix_id" {
 
 output "instance_public_ip_prefix_cidr" {
   description = "The CIDR of the public IP prefix created by the module (for example 20.61.14.0/28), which is the reserved range for instance public IPv4 addresses. Null unless instance_public_ip_prefix_mode is 'New'."
-  value       = var.instance_public_ip_prefix_mode == "New" ? azurerm_public_ip_prefix.instance_level[0].ip_prefix : null
+  value = var.instance_public_ip_prefix_mode == "New" ? (
+    local.edge_zone == null ? azurerm_public_ip_prefix.instance_level[0].ip_prefix : tostring(azapi_resource.instance_level_edge[0].output.properties.ipPrefix)
+  ) : null
 }
 
 output "backend_lb_private_ip" {

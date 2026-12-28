@@ -40,8 +40,12 @@ locals {
     )
   )
 
-  instance_public_ip_prefix_id = var.instance_public_ip_prefix_mode == "New" ? azurerm_public_ip_prefix.instance_level[0].id : (
-    var.instance_public_ip_prefix_mode == "Existing" ? var.existing_instance_public_ip_prefix_id : null
+  instance_public_ip_prefix_length = 32 - log(var.instance_public_ip_prefix_address_count, 2)
+
+  instance_public_ip_prefix_id = var.instance_public_ip_prefix_mode == "Existing" ? var.existing_instance_public_ip_prefix_id : (
+    var.instance_public_ip_prefix_mode == "New" ? (
+      local.edge_zone == null ? azurerm_public_ip_prefix.instance_level[0].id : azapi_resource.instance_level_edge[0].id
+    ) : null
   )
 
   # A multi-zone prefix is zone-redundant across the region, not a VMSS zone subset.
@@ -81,7 +85,7 @@ locals {
     instanceLevelPublicIPv4  = var.instance_level_public_ipv4 ? "yes" : "no"
     publicIPPrefix           = var.instance_public_ip_prefix_mode != "None" ? "yes" : "no"
     createNewIPPrefix        = var.instance_public_ip_prefix_mode == "New" ? "yes" : "no"
-    IPv4Length               = var.instance_public_ip_prefix_mode != "None" ? "/${32 - log(var.instance_public_ip_prefix_address_count, 2)}" : "none"
+    IPv4Length               = var.instance_public_ip_prefix_mode != "None" ? "/${local.instance_public_ip_prefix_length}" : "none"
     frontendLbPublicIPPrefix = local.create_frontend_lb && var.use_public_ip_prefix ? (var.create_public_ip_prefix ? "new" : "existing") : "no"
     floatingIP               = var.enable_floating_ip ? "yes" : "no"
     deploymentMode           = var.deployment_mode
