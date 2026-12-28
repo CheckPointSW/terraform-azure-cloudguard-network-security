@@ -96,15 +96,43 @@ resource "azurerm_public_ip_prefix" "public_ip_prefix" {
 
 // Reserve a public IPv4 address pool for VMSS instances, separate from the load balancer prefix.
 resource "azurerm_public_ip_prefix" "instance_level" {
-  count               = var.instance_public_ip_prefix_mode == "New" ? 1 : 0
+  count               = var.instance_public_ip_prefix_mode == "New" && local.edge_zone == null ? 1 : 0
   name                = "${var.vmss_name}-instance-ipprefix"
   location            = module.common.resource_group_location
   resource_group_name = module.common.resource_group_name
   sku                 = "Standard"
   ip_version          = "IPv4"
-  prefix_length       = 32 - log(var.instance_public_ip_prefix_address_count, 2)
+  prefix_length       = local.instance_public_ip_prefix_length
   zones               = local.instance_public_ip_prefix_zones
   tags                = merge(lookup(var.tags, "public-ip-prefix", {}), lookup(var.tags, "all", {}))
+}
+
+# Use a distinct name so regional and Extended Zone resources have different Azure IDs.
+resource "azapi_resource" "instance_level_edge" {
+  count     = var.instance_public_ip_prefix_mode == "New" && local.edge_zone != null ? 1 : 0
+  type      = "Microsoft.Network/publicIPPrefixes@2024-05-01"
+  name      = "${var.vmss_name}-ipprefix-edge"
+  parent_id = module.common.resource_group_id
+  location  = module.common.resource_group_location
+  tags      = merge(lookup(var.tags, "public-ip-prefix", {}), lookup(var.tags, "all", {}))
+
+  body = {
+    extendedLocation = {
+      name = local.edge_zone
+      type = "EdgeZone"
+    }
+    sku = {
+      name = "Standard"
+      tier = "Regional"
+    }
+    properties = {
+      publicIPAddressVersion = "IPv4"
+      prefixLength           = local.instance_public_ip_prefix_length
+    }
+  }
+
+  replace_triggers_external_values = [local.edge_zone, local.instance_public_ip_prefix_length]
+  response_export_values           = ["properties.ipPrefix"]
 }
 
 # AzureRM 4.73 does not expose prefix placement. AzAPI owns edge prefix creation.
